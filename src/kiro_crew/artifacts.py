@@ -523,7 +523,7 @@ class ArtifactStore:
                 # The last save found the file held open: retry the mirror now,
                 # and persist an outcome that changed the record (written, or
                 # demoted to a copy). A failed persist still serves the read.
-                current = _artifacts_source_link.pending_save_text(self, slug)
+                current = _artifacts_source_link.pending_save_text(self, meta)
                 before = (meta.source_copy_only, meta.source_mirror_pending)
                 _artifacts_source_link.mirror_to_source(self, meta, current)
                 if (meta.source_copy_only, meta.source_mirror_pending) != before:
@@ -536,7 +536,7 @@ class ArtifactStore:
             if meta.source_path and not meta.source_copy_only and meta.source_mirror_pending:
                 # Still held: the file has the text the save replaced, so serve
                 # the store's copy, which holds the save.
-                meta.content = _artifacts_source_link.pending_save_text(self, slug)
+                meta.content = _artifacts_source_link.pending_save_text(self, meta)
                 meta.content_token = None
             elif meta.source_path and not meta.source_copy_only:
                 live = self._try_read_source_path(meta.source_path, meta.source_root)

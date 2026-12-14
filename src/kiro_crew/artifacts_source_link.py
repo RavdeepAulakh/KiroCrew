@@ -339,15 +339,33 @@ def _file_stamp(source_path: str) -> str:
     return f"{st.st_mtime_ns}:{st.st_size}"
 
 
-def pending_save_text(store: ArtifactStore, slug: str) -> str:
+def pending_save_text(store: ArtifactStore, art: Artifact) -> str:
     """The save held in ``current.html``, exactly as the caller gave it.
 
-    The store writes it in text mode, which turns each ``\\n`` into
-    ``os.linesep``; a text-mode read would also fold a saved ``\\r\\n``, so
-    mirroring that read to the file would change its line endings.
+    The store writes it as given, and a text-mode read would fold its ``\\r\\n``. A record
+    still holding a save an earlier store wrote has no as-given mark, and its bytes keep
+    that store's form, each ``\\n`` as ``os.linesep`` (see :func:`write_save_text`): undo that.
     """
-    raw = store._read_bytes(store._artifact_dir(slug) / "current.html")
-    return raw.decode("utf-8").replace(os.linesep, "\n")
+    raw = store._read_bytes(store._artifact_dir(art.slug) / "current.html").decode("utf-8")
+    return raw if art.source_mirror_pending_as_given else raw.replace(os.linesep, "\n")
+
+
+def write_save_text(store: ArtifactStore, art: Artifact, text: str) -> bool:
+    """Write the save *text* to ``current.html`` in the form :func:`pending_save_text` reads.
+
+    While *art* holds a save an earlier store wrote (a stamp with no as-given mark), *text*
+    is stored that store's way, each ``\\n`` as ``os.linesep``, and the mark stays unset:
+    whichever later write fails, the record on disk names the form of these bytes. Any
+    other record gets *text* as given and the mark. Returns True for the earlier form.
+    """
+    old_form = bool(art.source_mirror_pending) and not art.source_mirror_pending_as_given
+    store._write_text(
+        store._artifact_dir(art.slug) / "current.html",
+        text.replace("\n", os.linesep) if old_form else text,
+    )
+    if not old_form:
+        art.source_mirror_pending_as_given = True
+    return old_form
 
 
 def _demote_to_copy(art: Artifact) -> None:

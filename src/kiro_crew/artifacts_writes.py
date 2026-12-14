@@ -672,7 +672,7 @@ def update(
                     art.source_missing = True
                     art.content = self._read_text(self._artifact_dir(slug) / "current.html")
             elif mirror_pending:
-                art.content = _source_link.pending_save_text(self, slug)
+                art.content = _source_link.pending_save_text(self, art)
             else:
                 art.content = self._read_text(self._artifact_dir(slug) / "current.html")
             changed_content = True  # treat as a change for the snapshot path
@@ -705,10 +705,8 @@ def update(
             prev = self._artifact_dir(slug) / "current.html"
             if content is not None:
                 art.content_token = self._rotate_content_token_locked(slug)
-            prior = (
-                _source_link.pending_save_text(self, slug) if art.source_mirror_pending else None
-            )
-            self._write_text(prev, live_content)
+            prior = _source_link.pending_save_text(self, art) if art.source_mirror_pending else None
+            old_form = _source_link.write_save_text(self, art, live_content)
             # Never mirror back for a copy — editing it must not rewrite
             # the user's original file — and never for content this call
             # just READ off that same file (see snapshot_derived above).
@@ -724,7 +722,16 @@ def update(
             if snapshot:
                 # ``event_type`` was validated before this write's first side effect.
                 art.version += 1
-                self._snapshot_version(slug, art.version, prev)
+                if old_form:
+                    # current.html in the earlier store's form reads back with each CRLF
+                    # break twice, so this version is written from the text, read as
+                    # current.html is read: each "\r\n" and "\r" as "\n".
+                    self._write_text(
+                        self._artifact_dir(slug) / "versions" / f"v{art.version}.html",
+                        live_content.replace("\r\n", "\n").replace("\r", "\n"),
+                    )
+                else:
+                    self._snapshot_version(slug, art.version, prev)
                 # The per-version render kind lets a revert restore widget vs html.
                 # A ``reverted`` save carries no ``kind``, so restore the one
                 # recorded for ``from_version``. A dashboard or webapp kind is
@@ -881,7 +888,7 @@ def _write_settled_draft(self: ArtifactStore, art: Artifact, draft: str) -> None
     document before typing, and this is a content write, not a reset.
     """
     art.content_token = self._rotate_content_token_locked(art.slug)
-    self._write_text(self._artifact_dir(art.slug) / "current.html", draft)
+    _source_link.write_save_text(self, art, draft)
     art.content = draft
     # A settled draft is the first content, so it gets an ordinary save's kind
     # detection (JSON typed into a blank must not render as markdown). Gated on

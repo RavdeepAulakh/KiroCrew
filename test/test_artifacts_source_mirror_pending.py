@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -100,6 +101,201 @@ def test_a_read_retry_mirrors_the_exact_save_with_a_bounded_write(linked, holder
     store.get("doc")
     assert src.read_bytes() == b"# crlf\r\nline\r\n"
     assert seen["max_bytes"] is not None
+
+
+def _left_by_the_old_writer(store: ArtifactStore, saved: str) -> None:
+    """Make the held save one a store that did not yet write text as given left.
+
+    That store wrote each "\\n" as "\\r\\n" on Windows, and put no as-given mark
+    beside the stamp.
+    """
+    adir = store.root / "doc"
+    (adir / "current.html").write_bytes(saved.replace("\n", "\r\n").encode("utf-8"))
+    meta = json.loads((adir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["source_mirror_pending"]
+    meta.pop("source_mirror_pending_as_given", None)
+    (adir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def _record(store: ArtifactStore) -> dict:
+    return json.loads((store.root / "doc" / "meta.json").read_text(encoding="utf-8"))
+
+
+def _make_versions_unwritable(store: ArtifactStore, monkeypatch) -> None:
+    real_write_text = store._write_text
+
+    def _write_text(path: Path, text: str) -> None:
+        if path.parent.name == "versions":
+            raise OSError("versions/ is not writable")
+        real_write_text(path, text)
+
+    monkeypatch.setattr(store, "_write_text", _write_text)
+
+
+_CR_SAVES = pytest.mark.parametrize(
+    "saved",
+    [
+        pytest.param("# crlf\r\nline\r\n", id="crlf"),
+        pytest.param("# mixed\r\nline\n", id="mixed"),
+    ],
+)
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        pytest.param("# crlf\r\nline\r\n", id="crlf"),
+        pytest.param("# lf\nline\n", id="lf"),
+        pytest.param("# mixed\r\nline\n", id="mixed"),
+    ],
+)
+@pytest.mark.parametrize("writer", ["as-given", "old-windows"])
+@pytest.mark.parametrize("retry", ["read", "snapshot"])
+def test_a_held_save_on_windows_mirrors_the_text_saved(
+    linked, holder, monkeypatch, retry, writer, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content=saved)
+    adir = store.root / "doc"
+    if writer == "old-windows":
+        _left_by_the_old_writer(store, saved)
+    held = store.get("doc")
+    assert held.content == saved  # still held: served as saved
+    assert "source_mirror_pending_as_given" not in held.to_dict()
+    holder.held = False
+    if retry == "read":
+        store.get("doc")
+    else:
+        store.update("doc", snapshot=True)
+    assert src.read_bytes() == saved.encode("utf-8")
+    assert "source_mirror_pending_as_given" not in (adir / "meta.json").read_text(encoding="utf-8")
+
+
+@_CR_SAVES
+def test_a_failed_snapshot_of_an_old_held_save_keeps_its_line_endings(
+    linked, holder, monkeypatch, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content=saved)
+    _left_by_the_old_writer(store, saved)
+    _make_versions_unwritable(store, monkeypatch)
+    with pytest.raises(OSError, match="not writable"):
+        store.update("doc", snapshot=True)
+    assert store.get("doc").content == saved  # still held: served as saved
+    holder.held = False
+    store.get("doc")
+    assert src.read_bytes() == saved.encode("utf-8")
+
+
+@_CR_SAVES
+@pytest.mark.parametrize("fails", ["record", "version"])
+def test_a_failed_save_over_an_old_held_save_keeps_its_line_endings(
+    linked, holder, monkeypatch, fails, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content="# the old save\r\n")
+    _left_by_the_old_writer(store, "# the old save\r\n")
+    if fails == "record":
+        real_write_meta = ArtifactStore._write_meta
+
+        def _refuse_the_save_record(self, art):
+            # The token rotation before the content write carries no content.
+            if art.content is not None:
+                raise OSError("meta.json is not writable")
+            real_write_meta(self, art)
+
+        monkeypatch.setattr(ArtifactStore, "_write_meta", _refuse_the_save_record)
+    else:
+        _make_versions_unwritable(store, monkeypatch)
+    with pytest.raises(OSError, match="not writable"):
+        store.update("doc", content=saved, snapshot=fails == "version")
+    if fails == "record":
+        monkeypatch.setattr(ArtifactStore, "_write_meta", real_write_meta)
+    assert store.get("doc").content == saved  # still held: served as saved
+    holder.held = False
+    store.get("doc")
+    assert src.read_bytes() == saved.encode("utf-8")
+
+
+@_CR_SAVES
+def test_a_save_over_an_old_held_save_is_stored_the_old_way(
+    linked, holder, monkeypatch, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content="# the old save\r\n")
+    _left_by_the_old_writer(store, "# the old save\r\n")
+    store.update("doc", content=saved)
+    # Still held, and the record still says the old way: so are the bytes.
+    assert _record(store)["source_mirror_pending"]
+    assert "source_mirror_pending_as_given" not in _record(store)
+    current = store.root / "doc" / "current.html"
+    assert current.read_bytes() == saved.replace("\n", "\r\n").encode("utf-8")
+    assert store.get("doc").content == saved
+    holder.held = False
+    art = store.update("doc", snapshot=True)
+    assert src.read_bytes() == saved.encode("utf-8")
+    # The version reads back as any snapshot of the save does: one break per line.
+    assert store.get("doc", version=art.version).content == saved.replace("\r\n", "\n")
+
+
+@_CR_SAVES
+def test_a_save_this_store_holds_is_marked_beside_its_bytes_as_given(
+    linked, holder, monkeypatch, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content=saved)
+    current = store.root / "doc" / "current.html"
+
+    def _marked_beside_the_save() -> None:
+        assert _record(store)["source_mirror_pending"]
+        assert _record(store)["source_mirror_pending_as_given"] is True
+        assert current.read_bytes() == saved.encode("utf-8")
+
+    _marked_beside_the_save()
+    _make_versions_unwritable(store, monkeypatch)
+    with pytest.raises(OSError, match="not writable"):
+        store.update("doc", snapshot=True)
+    _marked_beside_the_save()
+    assert store.get("doc").content == saved
+    holder.held = False
+    store.get("doc")
+    assert src.read_bytes() == saved.encode("utf-8")
+
+
+@_CR_SAVES
+def test_a_failed_draft_rescue_over_an_old_held_save_keeps_its_line_endings(
+    linked, holder, monkeypatch, saved
+) -> None:
+    store, src = linked
+    monkeypatch.setattr("os.linesep", "\r\n")
+    holder.held = True
+    store.update("doc", content="")
+    _left_by_the_old_writer(store, "")
+    real_write_meta = ArtifactStore._write_meta
+
+    def _refuse_the_draft_record(self, art):
+        if art.content is not None:
+            raise OSError("meta.json is not writable")
+        real_write_meta(self, art)
+
+    monkeypatch.setattr(ArtifactStore, "_write_meta", _refuse_the_draft_record)
+    with pytest.raises(OSError, match="not writable"):
+        store.settle_blank("doc", untitled_name="doc", draft=saved)
+    monkeypatch.setattr(ArtifactStore, "_write_meta", real_write_meta)
+    assert store.get("doc").content == saved  # still held: served as saved
+    holder.held = False
+    store.get("doc")
+    assert src.read_bytes() == saved.encode("utf-8")
 
 
 @pytest.mark.parametrize("edit", ["# the holder's own edit, longer", ""])
