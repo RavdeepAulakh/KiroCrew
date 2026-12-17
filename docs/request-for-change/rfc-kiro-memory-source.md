@@ -420,15 +420,16 @@ Each item is checked on a signed-in test pod with made-up memories only. Items
 1 (on kiro-cli's v3 engine), 2, 4, 5, 7, 9 (on kiro-cli's v3 engine), 10 and 11
 use the kit in [assets/kiro-memory-source/README.md](assets/kiro-memory-source/README.md).
 Item 3 uses Kiro CLI's own export. Items 6 and 8, and items 1 and 9 on Crew's
-own process, need the Phase 1 route and run in Phase 1's real-machine check.
+own process, need Crew's own engine process; the Phase 1 GETs do not observe them,
+so they stay pending until a procedure that captures them is written.
 Item 12 needs a second signed-in machine. Each needs a signed-in call. None has
-been made yet. One run of the kit's `run_section9.sh` makes them in order and
-prints the answers (`fill_section9.py`) for pasting here.
+been made yet. One run of the kit's `run_section9.sh` makes the kit's calls in
+order and prints draft answers (`fill_section9.py`) to check and paste here.
 
 1. A session-less `_kiro/memory/list` on kiro-cli's v3 engine, sent the
    `initialize` Crew sends: does it return memories (§8)? The same question on
-   Crew's own bundle process, with the switch off, goes with item 8 into Phase 1's
-   real-machine run.
+   Crew's own bundle process, with the switch off, is pending with item 8 until a
+   procedure that captures it is written.
 2. The real shape of a list entry: the `createdAt` format, whether `usage`
    appears, and the real values of `_meta.kiro.cloudState`.
 3. Which keys `metadata` really holds. It appears only in `export`.
