@@ -42,8 +42,33 @@ describe('PCM streaming playback', () => {
     const playing = vi.fn()
     const error = vi.fn()
     const listener = { paused: false }
-    return { nodes, playing, error, listener, player: new VoicePcmPlayer(playing, error, () => listener.paused) }
+    const audible = vi.fn()
+    return { nodes, playing, error, listener, audible, player: new VoicePcmPlayer(playing, error, () => listener.paused, audible) }
   }
+
+  it('reports the request of the chunk that plays, not of the newest one queued', async () => {
+    const { player, nodes, audible } = setup()
+    player.enqueue(new ArrayBuffer(2), 'first')
+    player.enqueue(new ArrayBuffer(4), 'second')
+    player.enqueue(new ArrayBuffer(6), 'third')
+    await vi.waitFor(() => expect(nodes).toHaveLength(3))
+    expect(audible.mock.calls).toEqual([['first']])
+    nodes[0].onended?.()
+    expect(audible).toHaveBeenLastCalledWith('second')
+    nodes[1].onended?.()
+    nodes[2].onended?.()
+    expect(audible.mock.calls).toEqual([['first'], ['second'], ['third'], [null]])
+    player.close()
+  })
+
+  it('reports nothing playing once stopped', async () => {
+    const { player, nodes, audible } = setup()
+    player.enqueue(new ArrayBuffer(2), 'first')
+    await vi.waitFor(() => expect(nodes).toHaveLength(1))
+    player.stop()
+    expect(audible).toHaveBeenLastCalledWith(null)
+    player.close()
+  })
 
   it('schedules adjacent chunks without a media-element loading gap', async () => {
     const { player, nodes, playing, error } = setup()

@@ -1,4 +1,5 @@
 import { TAB_ID } from '../api/tabId'
+import { closeContext } from './audioContext'
 
 let requestSequence = 0
 
@@ -9,10 +10,16 @@ export function createVoiceRequestId(): string {
 }
 
 /** Schedule short PCM WAV chunks on one audio clock instead of opening an audio
- * element per chunk, which introduces a loading gap at every boundary. */
+ * element per chunk, which introduces a loading gap at every boundary. Each
+ * chunk may carry a tag (its synthesis request), and `onAudible` hears the tag
+ * of the chunk that plays now, the oldest one not yet ended, as it changes:
+ * null once none is left. */
 export class VoicePcmPlayer {
   private context: AudioContext | null = null
   private sources = new Set<AudioBufferSourceNode>()
+  /** The chunks scheduled and not yet ended, in the order they play. */
+  private order: { source: AudioBufferSourceNode; tag: string }[] = []
+  private audible: string | null = null
   private chain: Promise<void> = Promise.resolve()
   private generation = 0
   private nextStart = 0
@@ -22,7 +29,15 @@ export class VoicePcmPlayer {
     private onPlaying: (playing: boolean) => void,
     private onError: (code: string) => void,
     private isPaused: () => boolean,
+    private onAudible: (tag: string | null) => void = () => {},
   ) {}
+
+  private hear(): void {
+    const tag = this.order[0]?.tag ?? null
+    if (tag === this.audible) return
+    this.audible = tag
+    this.onAudible(tag)
+  }
 
   /** Call synchronously inside the user's click/key handler; Safari does not
    * transfer that permission across a synthesis request or a WebSocket frame. */
@@ -33,7 +48,7 @@ export class VoicePcmPlayer {
     } catch { /* enqueue reports a failure only when speech was requested */ }
   }
 
-  enqueue(bytes: ArrayBuffer): void {
+  enqueue(bytes: ArrayBuffer, tag = ''): void {
     const generation = this.generation
     this.pending++
     this.onPlaying(true)
@@ -63,11 +78,15 @@ export class VoicePcmPlayer {
         source.disconnect()
         if (generation !== this.generation) return
         this.sources.delete(source)
+        this.order = this.order.filter(entry => entry.source !== source)
+        this.hear()
         this.settle()
       }
       const start = Math.max(context.currentTime + 0.03, this.nextStart)
       this.nextStart = start + buffer.duration
       source.start(start)
+      this.order.push({ source, tag })
+      this.hear()
     }).catch(error => {
       if (generation !== this.generation) return
       this.onError(error instanceof Error && error.message === 'voice_playback_blocked'
@@ -101,6 +120,8 @@ export class VoicePcmPlayer {
       try { source.disconnect() } catch { /* already detached */ }
     }
     this.sources.clear()
+    this.order = []
+    this.hear()
     this.pending = 0
     this.nextStart = 0
     this.chain = Promise.resolve()
@@ -109,7 +130,7 @@ export class VoicePcmPlayer {
 
   close(): void {
     this.stop()
-    void this.context?.close()
+    closeContext(this.context)
     this.context = null
   }
 }
