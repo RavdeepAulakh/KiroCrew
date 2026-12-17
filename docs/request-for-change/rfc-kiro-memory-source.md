@@ -422,7 +422,8 @@ use the kit in [assets/kiro-memory-source/README.md](assets/kiro-memory-source/R
 Item 3 uses Kiro CLI's own export. Items 6 and 8, and items 1 and 9 on Crew's
 own process, need the Phase 1 route and run in Phase 1's real-machine check.
 Item 12 needs a second signed-in machine. Each needs a signed-in call. None has
-been made yet.
+been made yet. One run of the kit's `run_section9.sh` makes them in order and
+prints the answers (`fill_section9.py`) for pasting here.
 
 1. A session-less `_kiro/memory/list` on kiro-cli's v3 engine, sent the
    `initialize` Crew sends: does it return memories (§8)? The same question on
@@ -459,7 +460,7 @@ unmerged PR.
 | Phase | PR | Exit criteria |
 |---|---|---|
 | 0 | This RFC, as its own docs PR | Accepted by a maintainer. The §9 answers are written into it. |
-| 1 (blocked on §13 Q1) | Read routes (§6.5) and the gates (§5), no UI. Updates "The engine's own memory store" in `docs/system-specs/modules/memory-skills-hooks.md`, which today says Crew never reads that store. | A test per gate (a teammate and a relayed request among them) shows a refused gate sends no engine call. A test pins that only `list`, `get` and `getSyncStatus` are ever sent. With no live runtime the route answers `{available: false, reason: "no_engine"}` and starts no process. The §7 read numbers are in the PR. |
+| 1 (blocked on §13 Q1) | Read routes (§6.5) and the gates (§5), no UI. Updates "The engine's own memory store" in `docs/system-specs/modules/memory-skills-hooks.md`, which today says Crew never reads that store. | A test per gate (a teammate and a relayed request among them) shows a refused gate sends no engine call. A test pins that only `list`, `get` and `getSyncStatus` are ever sent. With no live runtime the route answers `{available: false, reason: "no_engine"}` and starts no process. The §7 read numbers are in the PR. The `_kiro/memory/*` methods come from the pinned engine, not a published contract, so a check runs on every `KAS_PIN_VERSION` bump: the methods the routes send and the §9 item 10 refusal codes still exist in the new engine, and when one does not, the routes answer `{available: false}` instead of an engine error. |
 | 2 | The switcher row, the list, the detail and the sync line; the shell hides tabs whose panel is `null` | Every gate refused: no row in the switcher. Desktop and phone screenshots. The §7 "helps" check, steps 1 and 2, is in the PR. |
 | 3 | Delete: the route, the write rules in §5, and the confirm | A test per gate and per write rule shows a refused write sends nothing. A test pins that the route sends only `delete`, and only for an id it was given. Both confirm texts in screenshots. The §7 delete numbers are in the PR. |
 | 4 | Edit and add: the routes, the stale-edit check, the forms | A test shows an edit of a memory changed since it was read is refused with 409 and sends no `update`. A test per engine refusal in §9 item 10 shows the form keeps what was typed. The §7 edit and add numbers and the "helps" step 3 are in the PR. The spec updated in Phase 1 says the person, not the agent, writes. |
@@ -472,7 +473,8 @@ while that switch is on. It needs no new switch.
 [kiro.dev/docs/memory](https://kiro.dev/docs/memory/), "Crew reads these
 memories only. It never adds, changes, or deletes them.", must say instead that
 a Crew chat reads them only, and the person can manage them on Crew's Memory
-page. Phase 3 does not ship before that change is ready to publish.
+page. Phase 3 does not ship before that change is ready to publish. Owner of
+that docs change: buluoray.
 
 The kit is in [assets/kiro-memory-source/](assets/kiro-memory-source/README.md).
 
@@ -523,5 +525,5 @@ counting. A direct write would skip everything above.
    do most people see the "Start a chat" line first? The §7 numbers answer this.
 3. Can the engine's `_kiro/memory/update` return `revNumber` and accept an
    expected revision? Then the stale-edit check in §6.6 closes its gap. This is
-   an engine change.
+   an engine change; engine-team issue to be filed.
 4. Kiro's docs links: is there a stable anchor for the Memories view section?
