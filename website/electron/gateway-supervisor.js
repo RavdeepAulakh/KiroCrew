@@ -77,6 +77,7 @@ const {
   saveRemoteCrewConfig,
 } = require("./remote-crew-setup");
 const { resolveHome, canonicalHome } = require("./home-dir");
+const { takeNoticeEnvironment, returnNoticeEnvironment } = require("./runtime/update/overnight");
 const {
   isLocalGatewayEnabled,
   setLocalGatewayEnabled,
@@ -1034,6 +1035,9 @@ function createGatewaySupervisor({
       ["gateway", "--no-open", "--port", String(PORT)],
       path,
     );
+    // A version last night's restart did not bring in, for this gateway's
+    // one bell entry; only the first gateway after it gets it.
+    const overnightNotice = takeNoticeEnvironment(store);
 
     const child = spawn(spawnBin, spawnArgs, {
       stdio: ["ignore", childOut, IS_WIN ? childErr : childOut],
@@ -1052,6 +1056,7 @@ function createGatewaySupervisor({
         KIROCREW_DESKTOP_GATEWAY: "1",
         // Windows only: where the gateway sends its stdout/stderr (see above).
         ...childLogEnv,
+        ...overnightNotice,
         // The kiro-cli staged into the app's resources at build time; spread
         // only when it shipped AND runs on this machine, so an unbundled build,
         // or a bundled copy this host cannot execute, keeps the user's own
@@ -1161,6 +1166,8 @@ function createGatewaySupervisor({
         resolve(false);
       };
       if (recoverStaleBackend({ spawnErrorCode: error.code || "", giveUp })) return;
+      // A spawn that never ran posted nothing, so the dialog's Retry carries the entry.
+      returnNoticeEnvironment(store, overnightNotice);
       giveUp();
     });
     child.on("exit", (code, signal) => {
@@ -1175,6 +1182,8 @@ function createGatewaySupervisor({
         glog(`${exitMessage} — signed in on the sign-in screen; starting the gateway again`);
         spawnedExecutablePaths = [];
         setOwnedChild(null);
+        // The sign-in screen starts no coordinator, so its bell entry goes to the gateway started next.
+        returnNoticeEnvironment(store, overnightNotice);
         void continueAfterSignIn()
           .catch((error) => glog(`signed in: restart failed: ${error && error.message}`));
         return;
