@@ -291,7 +291,7 @@ export function FolderProgress({ sourceId }: { sourceId: string }) {
     mutationFn: (filePath: string) => knowledgeApi(`/sources/${sourceId}/files/retry`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_path: filePath })
     }),
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['source-files', sourceId] })
       // The row's failed count and indexed figure come from the sources list.
       queryClient.invalidateQueries({ queryKey: ['knowledge-sources'] })
@@ -302,7 +302,7 @@ export function FolderProgress({ sourceId }: { sourceId: string }) {
     mutationFn: (filePath: string) => knowledgeApi(`/sources/${sourceId}/files/skip`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_path: filePath })
     }),
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['source-files', sourceId] })
       // The row's failed count and indexed figure come from the sources list.
       queryClient.invalidateQueries({ queryKey: ['knowledge-sources'] })

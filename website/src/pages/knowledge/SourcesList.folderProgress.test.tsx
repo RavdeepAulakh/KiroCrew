@@ -10,15 +10,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SourceFilesResponse } from './types'
 
-const api = vi.hoisted(() => ({ files: null as SourceFilesResponse | null }))
+const api = vi.hoisted(() => ({ files: null as SourceFilesResponse | null, skipRefused: false }))
 
 vi.mock('./api', () => ({
   knowledgeApi: vi.fn(async (path: string) => {
     if (path.endsWith('/files')) return api.files
+    if (api.skipRefused && path.endsWith('/files/skip')) throw new Error('file_being_read')
     return {}
   }),
 }))
 
+import { knowledgeApi } from './api'
 import { FolderProgress } from './SourcesList'
 
 function filesResponse(file_path: string): SourceFilesResponse {
@@ -106,5 +108,30 @@ describe('FolderProgress read-file list', () => {
     renderProgress()
     await waitFor(() => expect(screen.getAllByText('x.md')).toHaveLength(3))
     expect(screen.queryByRole('button', { name: /more|less/i })).toBeNull()
+  })
+})
+
+describe('FolderProgress after a refused Skip', () => {
+  beforeEach(() => { api.files = null; api.skipRefused = true })
+  afterEach(() => { api.skipRefused = false; cleanup() })
+
+  it('lists the files again, so the row the read owns shows', async () => {
+    // Every file settled, so the panel has stopped polling: only the click refetches.
+    api.files = {
+      files: [
+        { file_path: '/kb/a.md', status: 'done', mtime: 0, item_count: 1 },
+        { file_path: '/kb/b.md', status: 'failed', mtime: 0, item_count: 0, error_message: 'bad' },
+      ],
+      total: 2, done: 1, failed: 1, skipped: 0,
+    }
+    const listed = () => vi.mocked(knowledgeApi).mock.calls.filter(([p]) => p === '/sources/s1/files').length
+    renderProgress()
+    const skip = await screen.findByRole('button', { name: 'Skip' })
+    const before = listed()
+
+    fireEvent.click(skip)
+
+    await screen.findByTestId('source-file-skip-error')
+    await waitFor(() => expect(listed()).toBeGreaterThan(before))
   })
 })
