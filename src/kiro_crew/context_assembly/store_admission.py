@@ -55,6 +55,10 @@ _TURN_LESSONS_CHARS = 2_000
 # lesson it was sent long ago, can be sent once more.
 _LESSONS_SHOWN_SESSIONS = 256
 _LESSONS_SHOWN_PER_SESSION = 256
+# The most of a request `lesson_query` keeps for each session: the local embedder
+# reads no more than this (`embeddings_settings._MAX_EMBED_CHARS`), and a pasted
+# log past it stays out of memory.
+_LESSON_QUERY_KEPT_CHARS = 6_000
 
 
 class _ShownLessons:
@@ -83,6 +87,39 @@ class _ShownLessons:
         duplicate = _ShownLessons(self.startup_block)
         duplicate.sent = dict(self.sent)
         return duplicate
+
+
+def lesson_query(
+    builder: ContextBuilder,
+    session_key: str | None,
+    text: str,
+    *,
+    matches_skills: bool,
+    person_sent: bool,
+    fresh: bool,
+) -> str:
+    """The text a re-send after a compaction ranks preferences and lessons by on this turn.
+
+    *text* on a turn that *matches_skills*; when a person also sent it, its first
+    ``_LESSON_QUERY_KEPT_CHARS`` characters are kept as *session_key*'s last request.
+    A turn that matches no skill ranks by that request, or by nothing when there is
+    none: the first turn of a *fresh* conversation (not a resume) starts the record
+    again, so a new conversation on the same key never ranks by the one before. No
+    *session_key*, no record.
+    """
+    if not session_key:
+        return text if matches_skills else ""
+    keep = matches_skills and person_sent
+    key = builder._cap_memo_key(session_key)
+    with builder._lessons_shown_lock:
+        if keep:
+            builder._lesson_queries[key] = text[:_LESSON_QUERY_KEPT_CHARS]
+            builder._lesson_queries.move_to_end(key)
+            while len(builder._lesson_queries) > _LESSONS_SHOWN_SESSIONS:
+                builder._lesson_queries.popitem(last=False)
+        elif fresh:
+            builder._lesson_queries.pop(key, None)
+        return text if matches_skills else builder._lesson_queries.get(key, "")
 
 
 def turn_lessons_block(
