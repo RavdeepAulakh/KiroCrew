@@ -727,6 +727,17 @@ def _chat_harness_name(session_key: str) -> str:
     return harness_label(backend_to_stored(backend))
 
 
+def _chat_crewmate(session_key: str) -> str:
+    """The bot *session_key* runs as, or ``""`` when it is none or cannot be read."""
+    from kiro_crew.crewmate_harness import crewmate_for_session
+
+    try:
+        return crewmate_for_session(KiroCrewConfig.load(), session_key)
+    except Exception:  # noqa: BLE001 - the row must still be written
+        logger.debug("Reading %s's bot failed", session_key, exc_info=True)
+        return ""
+
+
 def _unsent_resend(turn: _ChatTurn) -> tuple[str, dict[str, Any]] | None:
     """The text and queue meta Resume may resend for this failed turn, or None.
 
@@ -875,6 +886,10 @@ async def _on_error(turn: _ChatTurn, exc) -> None:
                 setting=harness,
             )
         )
+        _bot = _chat_crewmate(session_key)
+        if _bot:
+            # The card's button opens this bot's Approvals section.
+            _err_meta["member"] = _bot
     else:
         # A session start on the SHARED runtime lands here (see the sibling
         # note below), and its ``session_start_failed`` tag is what lets the

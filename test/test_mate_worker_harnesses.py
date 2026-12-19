@@ -329,6 +329,16 @@ def test_a_pinned_bots_chat_row_names_the_pin_not_the_member_setting(monkeypatch
     assert "this bot's settings" not in picked
 
 
+def test_the_tool_limits_row_names_the_bot_its_button_opens():
+    """The row carries the bot whose Approvals section holds the fix; a chat
+    that is no bot's carries none, so the card offers no button."""
+    from kiro_crew.dashboard.chat_turn import turn_failures
+
+    _store_pin("")
+    assert turn_failures._chat_crewmate("dashboard:member-pinbot") == "pinbot"
+    assert turn_failures._chat_crewmate("dashboard:chat-1") == ""
+
+
 def test_the_tool_limits_row_names_the_harness_the_session_runs_on(monkeypatch):
     """The ``capability_tool_limits_unsupported`` row names the harness, not the
     member setting a pin outranks, and a session's own pick outranks the pin."""

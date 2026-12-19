@@ -20,6 +20,7 @@ import { isStopEvent } from '../../lib/stopEvent'
 import { isSystemNoticeKind } from '../../lib/systemNotice'
 import type { ChatMessage } from '../../types'
 import { withOriginLink } from '../../components/withOriginLink'
+import { Btn } from '../../components/ui'
 import { SessionTurnLimitButton } from '../../components/SessionTurnLimitMenu'
 import { AgentSpecChoiceCard, agentSpecAmbiguity } from './AgentSpecChoiceCard'
 import { injectOpensTurn } from './RecoveryCard'
@@ -427,6 +428,8 @@ export interface ErrorCardProps {
    * (embed, popout) and for a code whose fix is outside the dashboard.
    */
   onOpenCapabilities?: () => void
+  /** Opens the bot's Approvals section for a tool-limits refusal. */
+  onOpenToolLimits?: () => void
   /**
    * The fix affordance for a `turn_timeout` row: open Settings → Chat →
    * Advanced on the Turn Time Limit field, the setting that decides how long
@@ -770,6 +773,7 @@ export const ErrorCard = memo(function ErrorCard(props: ErrorCardProps) {
     installRemovedRestart = false,
     onRestartGateway,
     onOpenCapabilities,
+    onOpenToolLimits,
     onOpenTurnLimit,
     turnLimitSlot,
     onFreshSession,
@@ -1166,6 +1170,31 @@ export const ErrorCard = memo(function ErrorCard(props: ErrorCardProps) {
               {i18nT('pages.chat.errorCard.default_model')}
             </button>
           )}
+        </div>
+      </div>
+    )
+  }
+  if (onOpenToolLimits) {
+    return (
+      <div
+        className="bg-danger-subtle ring-1 ring-inset forced-colors:border ring-danger/20 rounded-md self-center w-full max-w-full min-w-0 px-3 py-2 flex flex-col gap-2 animate-scale-in"
+        data-testid="error-card"
+        data-tool-limits="true"
+      >
+        <div className="text-danger text-[13px] leading-5 min-w-0" style={{ overflowWrap: 'anywhere' }}>
+          {withOriginLink(displayText)}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn
+            primary
+            type="button"
+            onClick={onOpenToolLimits}
+            className={ACTION_BTN}
+            data-testid="error-card-open-approvals"
+          >
+            <ShieldCheck size={12} className="lucide-inline shrink-0" aria-hidden="true" />
+            {i18nT('crewWorkerKit.open_approvals')}
+          </Btn>
         </div>
       </div>
     )

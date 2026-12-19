@@ -909,6 +909,13 @@ export function createTranscriptRenderers(
         const openCapabilities = refusalFix && o.onOpenCapabilities
           ? () => o.onOpenCapabilities!(capabilitiesMember, refusalFix)
           : undefined
+        // A bot whose saved capabilities its harness cannot apply: the fix is in
+        // that bot's Approvals section.
+        const toolLimitsMeta = m.meta as { notice?: unknown; member?: unknown } | undefined
+        const toolLimitsMember = toolLimitsMeta?.notice === 'capability_tool_limits_unsupported' ? String(toolLimitsMeta.member ?? '') : ''
+        const openToolLimits = toolLimitsMember && o.onOpenCapabilities
+          ? () => o.onOpenCapabilities!(toolLimitsMember, 'capabilities')
+          : undefined
         // The form is offered on the seeded turn's own refusal and nowhere else:
         // a #4198 refused-send row in the same slot carries no kind (the send
         // never went out, so a retry CAN help); a usage limit under a user row
@@ -991,6 +998,7 @@ export function createTranscriptRenderers(
             limitContinueSlot={isUsageLimit(m) && newest ? o.slot : undefined}
             kiroCliMissing={featureRequestFormUrl ? isKiroCliMissing(m) : undefined}
             onOpenCapabilities={openCapabilities}
+            onOpenToolLimits={openToolLimits}
             onOpenTurnLimit={isTurnTimeout(m) ? o.onOpenTurnLimit : undefined}
             turnLimitSlot={isTurnTimeout(m) ? o.slot : undefined}
             onFreshSession={

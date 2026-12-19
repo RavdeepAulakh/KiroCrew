@@ -784,6 +784,26 @@ describe('a changed member agent file routes to Capabilities, never Resume', () 
   })
 })
 
+describe('a tool-limits refusal opens the bot\'s Approvals section', () => {
+  const row = msg('error', {
+    content: 'capability_tool_limits_unsupported: x',
+    meta: { notice: 'capability_tool_limits_unsupported', notice_args: { setting: 'Claude Code' }, member: 'reviewer' },
+  })
+
+  it('opens the named bot on its Approvals section', () => {
+    const opened: Array<[string, string]> = []
+    const el = render(row, { slot: 's1', onOpenCapabilities: (name, fix) => { opened.push([name, fix]) } }, { index: 0, messages: [row] }) as ReactElement
+    el.props.onOpenToolLimits()
+    expect(opened).toEqual([['reviewer', 'capabilities']])
+  })
+
+  it('offers no button when the row names no bot', () => {
+    const plain = msg('error', { content: 'capability_tool_limits_unsupported: x', meta: { notice: 'capability_tool_limits_unsupported' } })
+    const el = render(plain, { slot: 's1', onOpenCapabilities: () => undefined }, { index: 0, messages: [plain] }) as ReactElement
+    expect(el.props.onOpenToolLimits).toBeUndefined()
+  })
+})
+
 describe('a capability refusal as the newest state owns recovery', () => {
   for (const code of ['materialization_changed', 'parent_identity_changed', 'foreign_private_copy', 'project_identity_changed', 'private_template_shadowed']) {
     it(`${code}: the composer withholds Resume until a new turn opens`, () => {
