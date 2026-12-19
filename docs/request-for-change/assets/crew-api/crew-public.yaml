@@ -7395,6 +7395,7 @@ x-crew-owner-only-scopes:
 - grants:manage
 - instance:manage
 - bots:manage
+- bots:trust
 - memory:write
 - knowledge:write
 x-crew-entitlements:

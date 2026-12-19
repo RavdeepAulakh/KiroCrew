@@ -183,6 +183,8 @@ def _rebind_crew_locked(
     expected: tuple[str, ...] | None,
     new_target: str,
     require_path: Path | None = None,
+    *,
+    expect_member_id: str | None = None,
 ) -> None:
     """Apply ONLY the binding delta to config.json, under the advisory lock.
 
@@ -198,10 +200,25 @@ def _rebind_crew_locked(
     the critical section under the spec lock. A cross-process delete between a
     handler's validation and this write would otherwise persist a binding to
     nothing; a vanished file raises ``FileNotFoundError``.
+
+    ``expect_member_id``: when a non-empty string, the crew's live ``member_id``
+    must equal it INSIDE the critical section, or ``_StaleBinding("identity_changed")``
+    is raised and nothing is written. A crew deleted and recreated under the same name
+    between a handler's check and this lock would otherwise take the rebind.
     """
+    from kiro_crew.dashboard.handlers.undo_identity_guard import identity_mismatch
 
     def _mutate(data: dict) -> dict | None:
         entry = data.get("agents", {}).get(crew)
+        if (
+            isinstance(expect_member_id, str)
+            and expect_member_id
+            and identity_mismatch(
+                expect_member_id,
+                (entry.get("member_id") if isinstance(entry, dict) else None) or None,
+            )
+        ):
+            raise _StaleBinding("identity_changed")
         if not isinstance(entry, dict) or (
             expected is not None and entry.get("kiro_agent") not in expected
         ):

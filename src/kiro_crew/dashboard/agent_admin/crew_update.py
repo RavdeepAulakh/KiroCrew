@@ -216,9 +216,25 @@ async def api_kirocrew_agent_update(request: web.Request) -> web.Response:
         # its load->save span and awaits in between). Without taking the same
         # lock here, that stale snapshot lands after the delta and silently
         # reverts the switch while both requests report success.
+        from kiro_crew.dashboard.handlers.undo_identity_guard import (
+            REQ_CARD_UNDO_CREWMATE_EXPECT,
+            UNDO_IDENTITY_CHANGED_CODE,
+            UNDO_IDENTITY_CHANGED_MESSAGE,
+        )
+
+        # The card Undo's recorded member_id is compared inside the rebind's
+        # cross-process critical section, so a crew recreated under this name by
+        # another process before that lock is refused rather than rebound.
+        undo_expect = request.get(REQ_CARD_UNDO_CREWMATE_EXPECT)
         try:
             async with _get_config_lock():
-                await asyncio.to_thread(_rebind_crew_locked, name, expected, new_target)
+                await asyncio.to_thread(
+                    _rebind_crew_locked,
+                    name,
+                    expected,
+                    new_target,
+                    expect_member_id=undo_expect if isinstance(undo_expect, str) else None,
+                )
         except CapabilityError as exc:
             error = exc.code
             if exc.code == "capabilities_editor_required":
@@ -227,7 +243,12 @@ async def api_kirocrew_agent_update(request: web.Request) -> web.Response:
                     "editor, so it cannot be switched here; change it in the Capabilities panel."
                 )
             return web.json_response({"error": error, "code": exc.code}, status=exc.status)
-        except _StaleBinding:
+        except _StaleBinding as exc:
+            if exc.args == ("identity_changed",):
+                return web.json_response(
+                    {"error": UNDO_IDENTITY_CHANGED_MESSAGE, "code": UNDO_IDENTITY_CHANGED_CODE},
+                    status=409,
+                )
             return web.json_response(
                 {
                     "error": "The crew's template changed underneath this switch; reload and retry.",
