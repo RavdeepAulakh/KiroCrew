@@ -744,8 +744,25 @@ def compare_reports(baseline: dict, candidate: dict, *, k: int = 5) -> str:
     bn = _measurable_count(_section(baseline, "metrics"), "session_measurable", k)
     cn = _measurable_count(_section(candidate, "metrics"), "session_measurable", k)
 
+    # The config check above has shown both retrieval configs equal, so the
+    # baseline's cut-offs are both runs' cut-offs. A -k outside them is a cut-off the
+    # harness never computes, not a stale report: a re-run computes the same set.
+    computed = _section(baseline, "config", "retrieval").get("k_values")
+    computed_ks = (
+        computed
+        if isinstance(computed, list)
+        and computed
+        and all(isinstance(v, int) and not isinstance(v, bool) for v in computed)
+        else []
+    )
+
     population_note: str | None = None
-    if bn is None or cn is None:
+    if (bn is None or cn is None) and computed_ks and k not in computed_ks:
+        population_note = (
+            f"@{k} is not a cut-off these runs computed; they computed "
+            f"k = {', '.join(str(v) for v in computed_ks)}. Pass one of those with -k."
+        )
+    elif bn is None or cn is None:
         population_note = (
             f"one or both reports are missing a usable per-cut-off "
             f"`session_measurable` count for @{k} (absent, non-numeric or negative), "
