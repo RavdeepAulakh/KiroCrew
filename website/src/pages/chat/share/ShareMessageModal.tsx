@@ -104,9 +104,17 @@ export default function ShareMessageModal({ onClose, messageText, prevUserText, 
   const [sites, setSites] = useState<readonly ShareSite[] | null>(null)
   const siteShown = (site: IntentSite) => sites === null || sites.includes(site)
   const [sitesError, setSitesError] = useState<string | null>(null)
+  // Kept apart from the notice text: closing the notice must not take Retry away.
+  const [sitesFailed, setSitesFailed] = useState(false)
+  const [sitesRetrying, setSitesRetrying] = useState(false)
   const applySites = (read: { sites: ShareSite[]; failed: boolean }) => {
     setSites(read.sites)
+    setSitesFailed(read.failed)
     setSitesError(read.failed ? i18nT('pages.chat.share.sites_unavailable') : null)
+  }
+  const retrySites = async () => {
+    setSitesRetrying(true)
+    try { applySites(await readShareSites()) } finally { setSitesRetrying(false) }
   }
   useEffect(() => {
     let live = true
@@ -361,12 +369,20 @@ export default function ShareMessageModal({ onClose, messageText, prevUserText, 
                 testId="share-export-error"
               />
               {/* No hand-off either: the same unsaved edits are on screen. */}
-              <ErrorNotice
-                variant="inline"
-                message={sitesError}
-                onDismiss={() => setSitesError(null)}
-                testId="share-sites-error"
-              />
+              {sitesFailed && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <ErrorNotice
+                    variant="inline"
+                    message={sitesError}
+                    onDismiss={() => setSitesError(null)}
+                    testId="share-sites-error"
+                  />
+                  <Btn className="shrink-0 whitespace-nowrap" busy={sitesRetrying} onClick={() => { void retrySites() }} data-testid="share-sites-retry">
+                    {sitesRetrying && <Loader2 size={14} className="animate-spin lucide-inline" />}
+                    {i18nT('pages.chat.thread.retry')}
+                  </Btn>
+                </div>
+              )}
 
               {shareEnabled && !exportError && (
               <p className="text-[12px] leading-5 text-muted m-0" role={feedback ? 'status' : undefined}>

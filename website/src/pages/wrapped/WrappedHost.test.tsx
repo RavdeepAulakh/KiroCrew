@@ -711,13 +711,26 @@ describe('Wrapped', () => {
     dashboardConfig.mockRejectedValueOnce(new Error('Policy unavailable'))
     fireEvent.click(share)
 
-    expect(await screen.findByRole('alert', {}, EXPORT_CHAIN)).toHaveTextContent(/Couldn't check which sites/)
+    expect(await screen.findByRole('alert', {}, EXPORT_CHAIN)).toHaveTextContent(/did not load\. Press Share again\./)
     expect(screen.queryByTestId('wrapped-share-menu')).toBeNull()
     expect(share).toHaveAttribute('aria-expanded', 'false')
     // One more tap reads again and opens the menu.
     await waitFor(() => expect(share).toBeEnabled(), EXPORT_CHAIN)
     fireEvent.click(share)
     expect(await screen.findByTestId('wrapped-share-menu', {}, EXPORT_CHAIN)).toBeInTheDocument()
+  })
+
+  it('on one card, a failed site read at the tap opens the menu and says to close it first', async () => {
+    renderAll()
+    fireEvent.click(await screen.findByTestId('wrapped-usage-share'))
+    await screen.findByRole('dialog', { name: /2026/ })
+    const share = screen.getByTestId('wrapped-share')
+    await waitFor(() => expect(share).toBeEnabled(), EXPORT_CHAIN)
+    dashboardConfig.mockRejectedValueOnce(new Error('Policy unavailable'))
+    fireEvent.click(share)
+
+    expect(await screen.findByRole('alert', {}, EXPORT_CHAIN)).toHaveTextContent(/did not load\. Close this menu, then press Share again\./)
+    expect(screen.getByTestId('wrapped-share-menu')).toBeInTheDocument()
   })
 
   it('a site post on all 5 cards saves the same zip as Save all 5, never the row image', async () => {

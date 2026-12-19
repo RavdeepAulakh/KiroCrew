@@ -222,7 +222,8 @@ function ShareSheet({ d, billing, totals, init, onClose, onHandoff }: { d: Wrapp
     setPolicy(read)
     if (read.failed) {
       setMenu(true)
-      throw new Error(i18nT('pages.chat.share.sites_unavailable'))
+      // On "All 5 cards" no menu opens (see menuOpen), so there is none to close.
+      throw new Error(i18nT(mode === 'all' ? 'pages.wrapped.share_sites_unavailable_all' : 'pages.wrapped.share_sites_unavailable'))
     }
     return read.sites
   }
