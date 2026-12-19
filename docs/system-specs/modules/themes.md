@@ -623,8 +623,12 @@ rather than re-downloading.
 
 ### Catalog failure
 
-- **Auth denial.** A `/api/themes` 403 with a lapsed access cookie waits for the
-  silent refresh `checkSessionExpired` starts and replays exactly once; an auth
+- **Auth denial.** A `/api/themes` 403 with a lapsed access cookie replays
+  exactly once, and only after a refresh rotated the session since the read went
+  out: at once when one already has, else once the silent refresh
+  `checkSessionExpired` starts answers. A refresh with no answer within
+  `RENEWAL_WAIT_MS` fails the read as a retryable error, and if it rotates the
+  session after the catalog settled failed, the catalog is read once more. An auth
   denial is never retried by the query, and the re-auth banner owns that recovery.
 - **Anything else.** While no catalog has loaded, the query retries indefinitely
   (the gateway may still be booting, or a tunnel answered 502/503); once one has
