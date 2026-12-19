@@ -21,6 +21,7 @@ from kiro_crew.effort import (
     resolve_effort_for_model,
 )
 from kiro_crew.providers import acp as acp_provider
+from kiro_crew.providers import acp_cli_overlay
 from kiro_crew.providers.acp import (
     _clear_cli_overlay_effort,
     _read_cli_overlay,
@@ -314,16 +315,19 @@ class TestCliOverlay:
         settings_dir.mkdir(parents=True)
         (settings_dir / "cli.json").write_text("{ not json", encoding="utf-8")
         assert _clear_cli_overlay_effort(tmp_path, "claude-opus-4.7") is True
+        assert (settings_dir / "cli.json").read_text(encoding="utf-8") == "{ not json"
 
+        # A writer leaves a malformed file as it is, so this half starts from none.
+        (settings_dir / "cli.json").unlink()
         _write_cli_overlay(tmp_path, "claude-opus-4.7", "max")
-        real_open = Path.open
+        real_read = acp_cli_overlay.bounded_read_regular_file
 
-        def _flaky_open(self, *args, **kwargs):
-            if self.name == "cli.json":
+        def _flaky_read(path, limit):
+            if Path(path).name == "cli.json":
                 raise OSError("sharing violation")
-            return real_open(self, *args, **kwargs)
+            return real_read(path, limit)
 
-        monkeypatch.setattr(Path, "open", _flaky_open)
+        monkeypatch.setattr(acp_cli_overlay, "bounded_read_regular_file", _flaky_read)
         assert _clear_cli_overlay_effort(tmp_path, "claude-opus-4.7") is False
         monkeypatch.undo()
         assert _read_cli_overlay(tmp_path) == {"claude-opus-4.7": "max"}
