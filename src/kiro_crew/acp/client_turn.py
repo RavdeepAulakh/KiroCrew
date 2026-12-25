@@ -133,7 +133,6 @@ from kiro_crew.acp.types import (
 from kiro_crew.acp.types_stop import engine_stop_reason
 from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_FORBIDDEN_MODES,
-    ACP_BACKEND_OPENCODE,
     ACP_BACKEND_PROMPT_COMMAND_ALLOWLIST,
     ACP_BACKENDS_FAILURE_TEXT_BEFORE_ERROR,
     ACP_BACKENDS_INLINE_COMPACTION,
@@ -1255,11 +1254,7 @@ async def _dispatch_events(
             await _prompt_events.aclose()
             pi_steer_turn.raise_prompt_error(self, msg.error, _pi_model_error)
         if action == "permission":
-            # Only an OpenCode Side Chat turn runs its search-root proof off the loop.
-            if self.backend == ACP_BACKEND_OPENCODE and getattr(self, "_side_read_only", False):
-                permission_event = await asyncio.to_thread(self._build_permission_event, msg)
-            else:
-                permission_event = self._build_permission_event(msg)
+            permission_event = self._build_permission_event(msg)
             if permission_event is None:
                 if msg.id is not None:
                     await self._send_error(msg.id, -32600, "invalid request id")
