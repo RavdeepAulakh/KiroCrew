@@ -25,7 +25,7 @@ Instance fields read: ``_agent_accepts_image``, ``_batch_window``,
 ``_last_activity``, ``_liveness_oracle``, ``_model``, ``_permission_gate_events``, ``_pid``,
 ``_process``, ``_registered_session``, ``_resolved_model_id``, ``_retryable_stderr_line``,
 ``_sel_settled_tool_calls``, ``_sent_images``, ``_session_id``,
-``_session_key``, ``_side_read_only``, ``_steer_turn``, ``_turn_clock``, ``_turn_lock``.
+``_session_key``, ``_steer_turn``, ``_turn_clock``, ``_turn_lock``.
 """
 
 from __future__ import annotations
